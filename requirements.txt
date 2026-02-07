@@ -1,0 +1,6 @@
+torch
+torchvision
+realesrgan
+opencv-python
+basicsr
+gfpgan
