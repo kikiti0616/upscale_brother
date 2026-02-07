@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Image upscaler using Real-ESRGAN. Single-file Python CLI tool (`upscale.py`) that batch-processes images with AI super-resolution.
+Image upscaler using Real-ESRGAN. Single-file Python CLI tool (`upscale.py`) that interactively selects images and models for AI super-resolution.
 
 ## Setup & Run
 
@@ -18,14 +18,19 @@ venv/bin/pip install -r requirements.txt
 #   change: from torchvision.transforms.functional_tensor import rgb_to_grayscale
 #   to:     from torchvision.transforms.functional import rgb_to_grayscale
 
-# Run (defaults: image/ -> output/, 2x, PNG)
+# Run (interactive: select images -> select model -> upscale)
 venv/bin/python upscale.py
 venv/bin/python upscale.py -i photo.jpg -o result/ -s 4 --fp32
 ```
 
 ## Architecture
 
-- **upscale.py** — Single entry point. Uses `RealESRGANer` from the `realesrgan` package with `RRDBNet` (RealESRGAN_x4plus model, auto-downloaded on first run).
+- **upscale.py** — Single entry point. Interactive flow: image selection -> model selection -> upscale.
+- **Models** (auto-downloaded on first run):
+  - `RealESRGAN x4plus (General)` — RRDBNet 23 blocks, general-purpose. Output prefix: `up_G_`
+  - `RealESRGAN x4plus Anime 6B` — RRDBNet 6 blocks, anime/illustration optimized. Output prefix: `up_A_`
+- **Interactive selection**: image list from input folder (individual, range, or all), then model choice.
+- **Output naming**: `up_G_<original>.png` (General) / `up_A_<original>.png` (Anime).
 - Device auto-detection: MPS (Apple Silicon) > CUDA > CPU. fp16 only on CUDA; MPS/CPU use fp32.
 - OOM recovery: automatically retries with 256px tiling on memory errors.
 - GPU cache cleared between images (`torch.mps.empty_cache()` / `torch.cuda.empty_cache()`).

@@ -23,20 +23,57 @@ from realesrgan import RealESRGANer
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp"}
 
-
-def get_model(scale: int):
-    """Return (model, netscale, model_url) for the given upscale factor."""
-    if scale in (2, 4):
-        model = RRDBNet(
+MODELS = {
+    "realesrgan-x4plus": {
+        "name": "RealESRGAN x4plus (General)",
+        "desc": "General images - high quality",
+        "build": lambda: RRDBNet(
             num_in_ch=3, num_out_ch=3, num_feat=64,
             num_block=23, num_grow_ch=32, scale=4,
-        )
-        netscale = 4
-        url = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
+        ),
+        "netscale": 4,
+        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+        "prefix": "up_G",
+    },
+    "realesrgan-x4plus-anime": {
+        "name": "RealESRGAN x4plus Anime 6B",
+        "desc": "Anime/illustration images",
+        "build": lambda: RRDBNet(
+            num_in_ch=3, num_out_ch=3, num_feat=64,
+            num_block=6, num_grow_ch=32, scale=4,
+        ),
+        "netscale": 4,
+        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
+        "prefix": "up_A",
+    },
+}
+
+
+def select_model() -> tuple:
+    """Show model selection menu and return (model, netscale, url, model_name)."""
+    model_keys = list(MODELS.keys())
+
+    print(f"\n{'='*50}")
+    print(" Model Selection")
+    print(f"{'='*50}")
+    for i, key in enumerate(model_keys, 1):
+        m = MODELS[key]
+        print(f"  [{i}] {m['name']}")
+        print(f"      {m['desc']}")
+    print(f"{'='*50}")
+
+    choice = input("\nSelect model [1]: ").strip()
+    if choice == "" or choice == "1":
+        idx = 0
     else:
-        print(f"Error: scale {scale} is not supported. Use 2 or 4.")
-        sys.exit(1)
-    return model, netscale, url
+        idx = int(choice) - 1
+        if idx < 0 or idx >= len(model_keys):
+            print("Invalid selection.")
+            sys.exit(1)
+
+    key = model_keys[idx]
+    m = MODELS[key]
+    return m["build"](), m["netscale"], m["url"], m["name"], m["prefix"]
 
 
 def collect_images(input_path: str) -> list[str]:
@@ -67,10 +104,40 @@ def main():
         print("No supported images found.")
         sys.exit(1)
 
+    # Show image list and let user select
+    print(f"\n{'='*50}")
+    print(f" Images in '{args.input}/' ({len(images)} files)")
+    print(f"{'='*50}")
+    for i, img_path in enumerate(images, 1):
+        print(f"  [{i}] {os.path.basename(img_path)}")
+    print(f"  [A] All")
+    print(f"{'='*50}")
+
+    selection = input("\nSelect images (e.g. 1,3,5 or 1-3 or A for all): ").strip()
+
+    if selection.upper() == "A" or selection == "":
+        selected = images
+    else:
+        indices = set()
+        for part in selection.split(","):
+            part = part.strip()
+            if "-" in part:
+                start, end = part.split("-", 1)
+                for j in range(int(start), int(end) + 1):
+                    indices.add(j)
+            else:
+                indices.add(int(part))
+        selected = [images[i - 1] for i in sorted(indices) if 1 <= i <= len(images)]
+
+    if not selected:
+        print("No images selected.")
+        sys.exit(1)
+
+    images = selected
     os.makedirs(args.output, exist_ok=True)
 
     # Setup model
-    model, netscale, model_url = get_model(args.scale)
+    model, netscale, model_url, model_name, file_prefix = select_model()
 
     # Determine device
     if torch.backends.mps.is_available():
@@ -97,12 +164,13 @@ def main():
     )
 
     # Process images
-    print(f"\nUpscaling {len(images)} image(s) at {args.scale}x -> {args.output}/\n")
+    print(f"\nModel: {model_name}")
+    print(f"Upscaling {len(images)} image(s) at {args.scale}x -> {args.output}/\n")
 
     for idx, img_path in enumerate(images, 1):
         filename = os.path.basename(img_path)
         name, _ = os.path.splitext(filename)
-        out_path = os.path.join(args.output, f"{name}_x{args.scale}.png")
+        out_path = os.path.join(args.output, f"{file_prefix}_{name}.png")
 
         print(f"[{idx}/{len(images)}] {filename}", end=" ... ", flush=True)
         start = time.time()
